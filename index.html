@@ -1,0 +1,418 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>HELL SURVIVOR</title>
+<style>
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #09090d;
+  color: white;
+  font-family: system-ui, sans-serif;
+}
+
+#game-wrap {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  position: relative;
+  background: radial-gradient(#281316, #09090d);
+}
+
+canvas {
+  width: min(100vw, 100vh);
+  height: min(100vw, 100vh);
+  max-width: 100%;
+  max-height: 100%;
+  background: #111015;
+  border: 1px solid #713238;
+  touch-action: none;
+}
+
+#hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 9px;
+  background: #09090de8;
+  border: 1px solid #713238;
+  border-radius: 8px;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+#menu {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0009;
+}
+
+.panel {
+  width: min(90%, 380px);
+  padding: 25px;
+  background: #1b1015;
+  border: 1px solid #a43a42;
+  border-radius: 14px;
+  text-align: center;
+}
+
+h1 {
+  color: #ff5555;
+  letter-spacing: 3px;
+}
+
+button {
+  padding: 13px 25px;
+  background: #c7353d;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: bold;
+}
+
+#touch {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  width: 130px;
+  height: 130px;
+  border: 1px solid #ffffff44;
+  background: #ffffff12;
+  border-radius: 50%;
+  display: none;
+  touch-action: none;
+}
+
+#stick {
+  position: absolute;
+  left: 40px;
+  top: 40px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #d94b50;
+}
+
+@media (pointer: coarse) {
+  #touch {
+    display: block;
+  }
+}
+</style>
+</head>
+<body>
+
+<div id="game-wrap">
+
+<canvas id="game" width="640" height="640"></canvas>
+
+<div id="hud">
+  HELL SURVIVOR<br>
+  <span id="coords">PLAYER: 320,320</span>
+</div>
+
+<div id="menu">
+  <div class="panel">
+    <h1>HELL SURVIVOR</h1>
+    <p>SURVIVE THE INFERNO</p>
+    <button id="start">GAME START</button>
+    <p style="font-size:12px;color:#aaa">
+      PC: WASD / 방향키<br>
+      모바일: 왼쪽 조이스틱
+    </p>
+  </div>
+</div>
+
+<div id="touch">
+  <div id="stick"></div>
+</div>
+
+</div>
+
+<script>
+"use strict";
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const WIDTH = 640;
+const HEIGHT = 640;
+
+const player = {
+  x: 320,
+  y: 320,
+  radius: 13,
+  speed: 190,
+  hp: 100
+};
+
+let running = false;
+let lastTime = 0;
+let animationId = 0;
+
+const keys = new Set();
+
+const touch = {
+  x: 0,
+  y: 0,
+  active: false
+};
+
+function checkPlayer() {
+  const values = [
+    player.x,
+    player.y,
+    player.speed,
+    player.radius,
+    player.hp
+  ];
+
+  if (!values.every(Number.isFinite)) {
+    running = false;
+    cancelAnimationFrame(animationId);
+    throw new Error("Invalid player coordinates");
+  }
+}
+
+function drawBackground() {
+  ctx.fillStyle = "#111015";
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  ctx.strokeStyle = "#ffffff09";
+  ctx.lineWidth = 1;
+
+  for (let i = 0; i <= WIDTH; i += 40) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, HEIGHT);
+    ctx.stroke();
+  }
+
+  for (let i = 0; i <= HEIGHT; i += 40) {
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(WIDTH, i);
+    ctx.stroke();
+  }
+}
+
+function drawPlayer() {
+  ctx.save();
+
+  ctx.shadowColor = "#ff3333";
+  ctx.shadowBlur = 22;
+
+  ctx.fillStyle = "#d83b42";
+  ctx.beginPath();
+  ctx.arc(
+    player.x,
+    player.y,
+    player.radius,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = "#ffd0c8";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = "#fff0df";
+  ctx.beginPath();
+  ctx.arc(
+    player.x + 4,
+    player.y - 3,
+    3,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function render() {
+  drawBackground();
+  drawPlayer();
+
+  document.getElementById("coords").textContent =
+    `PLAYER: ${player.x.toFixed(1)},${player.y.toFixed(1)} | HP: ${player.hp}`;
+}
+
+function getMovement() {
+  let x = 0;
+  let y = 0;
+
+  if (keys.has("w") || keys.has("arrowup")) y--;
+  if (keys.has("s") || keys.has("arrowdown")) y++;
+  if (keys.has("a") || keys.has("arrowleft")) x--;
+  if (keys.has("d") || keys.has("arrowright")) x++;
+
+  if (touch.active) {
+    x += touch.x;
+    y += touch.y;
+  }
+
+  const length = Math.hypot(x, y);
+
+  if (length > 1) {
+    x /= length;
+    y /= length;
+  }
+
+  return { x, y };
+}
+
+function update(dt) {
+  const move = getMovement();
+
+  player.x += move.x * player.speed * dt;
+  player.y += move.y * player.speed * dt;
+
+  player.x = Math.max(
+    player.radius + 6,
+    Math.min(WIDTH - player.radius - 6, player.x)
+  );
+
+  player.y = Math.max(
+    player.radius + 6,
+    Math.min(HEIGHT - player.radius - 6, player.y)
+  );
+
+  checkPlayer();
+}
+
+function gameLoop(now) {
+  if (!running) return;
+
+  const dt = Math.min(
+    Math.max((now - lastTime) / 1000, 0),
+    0.05
+  );
+
+  lastTime = now;
+
+  update(dt);
+  render();
+
+  animationId = requestAnimationFrame(gameLoop);
+}
+
+function startGame() {
+  if (running) return;
+
+  player.x = 320;
+  player.y = 320;
+  player.hp = 100;
+
+  checkPlayer();
+
+  document.getElementById("menu").style.display = "none";
+
+  running = true;
+  lastTime = performance.now();
+
+  cancelAnimationFrame(animationId);
+  animationId = requestAnimationFrame(gameLoop);
+}
+
+window.addEventListener("keydown", event => {
+  const key = event.key.toLowerCase();
+
+  if ([
+    "w", "a", "s", "d",
+    "arrowup", "arrowdown",
+    "arrowleft", "arrowright"
+  ].includes(key)) {
+    event.preventDefault();
+  }
+
+  keys.add(key);
+});
+
+window.addEventListener("keyup", event => {
+  keys.delete(event.key.toLowerCase());
+});
+
+window.addEventListener("blur", () => {
+  keys.clear();
+});
+
+const pad = document.getElementById("touch");
+const stick = document.getElementById("stick");
+
+let pointerId = null;
+
+function moveStick(event) {
+  const rect = pad.getBoundingClientRect();
+
+  let dx = event.clientX - (rect.left + rect.width / 2);
+  let dy = event.clientY - (rect.top + rect.height / 2);
+
+  const max = 41;
+  const distance = Math.hypot(dx, dy);
+
+  if (distance > max) {
+    dx = dx / distance * max;
+    dy = dy / distance * max;
+  }
+
+  touch.x = dx / max;
+  touch.y = dy / max;
+
+  stick.style.transform =
+    `translate(${dx}px, ${dy}px)`;
+}
+
+pad.addEventListener("pointerdown", event => {
+  pointerId = event.pointerId;
+  pad.setPointerCapture(pointerId);
+
+  touch.active = true;
+  moveStick(event);
+});
+
+pad.addEventListener("pointermove", event => {
+  if (event.pointerId === pointerId) {
+    moveStick(event);
+  }
+});
+
+function releaseStick(event) {
+  if (event.pointerId !== pointerId) return;
+
+  pointerId = null;
+
+  touch.active = false;
+  touch.x = 0;
+  touch.y = 0;
+
+  stick.style.transform = "translate(0,0)";
+}
+
+pad.addEventListener("pointerup", releaseStick);
+pad.addEventListener("pointercancel", releaseStick);
+
+document.getElementById("start")
+  .addEventListener("click", startGame);
+
+checkPlayer();
+render();
+
+</script>
+</body>
+</html>
